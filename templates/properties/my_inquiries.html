@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load amlak_tags %}
+{% block title %}پیام‌های من{% endblock %}
+{% block content %}
+<h1>پیام‌های من به مشاورها</h1>
+{% for inquiry in inquiries %}
+  <article class="panel">
+    <div class="panel-head">
+      <a href="{% url 'property_detail' inquiry.property.pk %}">{{ inquiry.property.title }}</a>
+      <span class="status status-{{ inquiry.status }}">{{ inquiry.status|fa }}</span>
+    </div>
+    <p class="muted">{{ inquiry.created_at|date:"Y/m/d H:i" }}</p>
+    <p><strong>پیام شما:</strong> {{ inquiry.message|linebreaksbr }}</p>
+    {% if inquiry.agent_response %}
+      <p class="reply"><strong>پاسخ مشاور:</strong> {{ inquiry.agent_response|linebreaksbr }}</p>
+    {% endif %}
+  </article>
+{% empty %}
+  <p class="empty">هنوز پیامی نفرستاده‌اید. از صفحه‌ی هر ملک می‌توانید به مشاورش پیام بدهید.</p>
+{% endfor %}
+{% endblock %}

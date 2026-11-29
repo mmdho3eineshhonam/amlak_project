@@ -1,7 +1,13 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
-# فاز اول: فقط پنل ادمین برای مشاهده‌ی مدل‌ها. URLهای سایت در فاز دوم تعریف می‌شوند.
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("", include("core.urls")),
 ]
+
+# نمایش عکس‌های آپلودشده در حالت توسعه
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

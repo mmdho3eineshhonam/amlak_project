@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}آگهی‌های من{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1>آگهی‌های من</h1>
+  <a class="button" href="{% url 'property_create' %}">＋ ثبت آگهی جدید</a>
+</div>
+
+{% for item in properties %}
+  <article class="row panel">
+    <div class="row-photo">{% include "partials/property_photo.html" %}</div>
+    <div class="row-info">
+      <a href="{% url 'property_detail' item.pk %}">{{ item.title }}</a>
+      <p class="muted">{{ item.neighborhood }}، {{ item.city }} · {{ item.price|intcomma }} تومان · {{ item.views_count }} بازدید</p>
+      <span class="status {% if item.is_published %}status-answered{% else %}status-new{% endif %}">
+        {% if item.is_published %}منتشر شده{% else %}پیش‌نویس{% endif %}
+      </span>
+    </div>
+    <div class="row-actions">
+      <a class="button button-small button-outline" href="{% url 'property_edit' item.pk %}">ویرایش</a>
+      <form method="post" action="{% url 'property_publish_toggle' item.pk %}">
+        {% csrf_token %}
+        <button class="button button-small button-outline" type="submit">{% if item.is_published %}لغو انتشار{% else %}انتشار{% endif %}</button>
+      </form>
+      <a class="button button-small button-danger" href="{% url 'property_delete' item.pk %}">حذف</a>
+    </div>
+  </article>
+{% empty %}
+  <p class="empty">هنوز آگهی‌ای ثبت نکرده‌اید.</p>
+{% endfor %}
+{% endblock %}

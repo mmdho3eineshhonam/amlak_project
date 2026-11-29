@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}حذف آگهی{% endblock %}
+{% block content %}
+<div class="form-card">
+  <h1>حذف آگهی</h1>
+  <p>آیا از حذف «{{ property.title }}» مطمئن هستید؟ عکس‌ها، استعلام‌ها و علاقه‌مندی‌های مربوط به این ملک هم حذف می‌شوند.</p>
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    <button class="button button-danger" type="submit">بله، حذف شود</button>
+    <a class="button button-outline" href="{% url 'agent_properties' %}">انصراف</a>
+  </form>
+</div>
+{% endblock %}

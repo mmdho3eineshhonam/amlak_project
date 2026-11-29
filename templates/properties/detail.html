@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load humanize amlak_tags %}
+{% block title %}{{ property.title }}{% endblock %}
+{% block content %}
+<p class="breadcrumbs"><a href="{% url 'home' %}">خانه</a> › <a href="{% url 'property_list' %}">ملک‌ها</a> › {{ property.title }}</p>
+
+{% if not property.is_published %}
+  <div class="message message-warning">این آگهی پیش‌نویس است و فقط شما آن را می‌بینید.</div>
+{% endif %}
+
+<div class="detail-head">
+  <div>
+    <span class="tag tag-static">{{ property.deal_type|fa }}</span>
+    <h1>{{ property.title }}</h1>
+    <p class="muted">{{ property.neighborhood }}، {{ property.city }}{% if property.address %} — {{ property.address }}{% endif %}</p>
+  </div>
+  {% if user.is_authenticated and user.role == 'customer' %}
+    <div class="card-actions">
+      <form method="post" action="{% url 'favorite_toggle' property.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button class="button button-outline" type="submit">{% if is_favorite %}♥ ذخیره شده{% else %}♡ ذخیره{% endif %}</button>
+      </form>
+      <form method="post" action="{% url 'compare_toggle' property.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button class="button button-outline" type="submit">{% if in_compare %}✓ در مقایسه{% else %}＋ مقایسه{% endif %}</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+
+<div class="gallery">
+  {% for photo in property.images.all %}
+    <img src="{{ photo.image.url }}" alt="{{ photo.alt_text|default:property.title }}">
+  {% empty %}
+    {% include "partials/property_photo.html" with item=property %}
+  {% endfor %}
+</div>
+
+<div class="detail-layout">
+  <section>
+    <p class="price price-big">{{ property.price|intcomma }} تومان{% if property.deal_type == 'rent' %} / ماه{% endif %}</p>
+    {% if property.deal_type == 'rent' and property.deposit %}
+      <p>ودیعه: {{ property.deposit|intcomma }} تومان</p>
+    {% endif %}
+    <table class="facts">
+      <tr><th>نوع ملک</th><td>{{ property.property_type|fa }}</td></tr>
+      <tr><th>متراژ</th><td>{{ property.area_sqm }} متر مربع</td></tr>
+      <tr><th>تعداد خواب</th><td>{{ property.bedrooms }}</td></tr>
+      <tr><th>تعداد حمام</th><td>{{ property.bathrooms }}</td></tr>
+      {% if property.built_year %}<tr><th>سال ساخت</th><td>{{ property.built_year }}</td></tr>{% endif %}
+      <tr><th>مشاور</th><td>{{ property.owner.get_full_name|default:property.owner.username }}</td></tr>
+    </table>
+    {% if property.description %}
+      <h2>توضیحات</h2>
+      <p>{{ property.description|linebreaksbr }}</p>
+    {% endif %}
+    {% if property.amenities.all %}
+      <h2>امکانات</h2>
+      <ul class="chips">{% for amenity in property.amenities.all %}<li>{{ amenity.name }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+
+  <aside class="side-box">
+    <h2>پیام به مشاور</h2>
+    {% if user.is_authenticated and user.role == 'customer' %}
+      <form method="post" action="{% url 'submit_inquiry' property.pk %}" class="stack">
+        {% csrf_token %}
+        {{ inquiry_form.message.label_tag }}
+        {{ inquiry_form.message }}
+        <button class="button" type="submit">ارسال پیام</button>
+      </form>
+    {% elif user.is_authenticated %}
+      <p class="muted">فقط مشتری‌ها می‌توانند پیام ارسال کنند.</p>
+    {% else %}
+      <p class="muted">برای ارسال پیام باید وارد حساب مشتری خود شوید.</p>
+      <a class="button" href="{% url 'login' %}?next={{ request.path }}">ورود</a>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

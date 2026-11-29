@@ -1,23 +1,20 @@
-# املاک — فاز اول
+# املاک — فاز دوم (روی فاز اول)
 
-محتوای این پوشه فقط موارد فاز اول است:
+| فاز | موارد | محل |
+|---|---|---|
+| ۱ | تعریف وب اپلیکیشن‌ها، طراحی فرایندها، مدل‌ها | `accounts/ properties/ inquiries/ core/` ، `docs/phase1-report.md` ، `docs/process-diagrams/` ، `docs/er-diagram.png` |
+| ۲ | template / url / view ، Formها ، داده‌ی تستی | `core/views.py` `core/urls.py` `core/forms.py` ، `templates/` ، `static/` ، `core/management/commands/seed_demo.py` ، `docs/phase2-report.md` |
 
-1. **تعریف وب اپلیکیشن‌ها**: `accounts`, `properties`, `inquiries`, `core` و تنظیمات در `config/settings.py`
-2. **طراحی فرایندها**: ۵ نمودار مستقل در `docs/process-diagrams/` (هر کدام با نقش‌ها، تصمیم‌ها و مسیرهای خطا) و توضیح هر فرایند (هدف، نقش‌ها، مراحل) در `docs/phase1-report.md`
-3. **طراحی و تعریف مدل‌ها**: فایل `models.py` هر اپ + migrationها + نمودار `docs/er-diagram.png`
+گزارش‌ها: [فاز ۱](docs/phase1-report.md) · [فاز ۲](docs/phase2-report.md)
 
-(view، url، template، form و داده‌ی تستی مربوط به فازهای بعدی است و در این پوشه نیست.)
-
-گزارش کامل: [docs/phase1-report.md](docs/phase1-report.md)
-
-## اجرا (اختیاری)
+## اجرا
 
 ```sh
 docker compose up --build
 ```
 
-سپس ساخت کاربر ادمین و مشاهده‌ی مدل‌ها در <http://localhost:8000/admin/>:
+- سایت: <http://localhost:8000/>
+- ادمین: <http://localhost:8000/admin/> (`docker compose exec web python manage.py createsuperuser`)
+- کاربران تستی (رمز همه `amlak-demo-2026`): مشاور `agent` و `agent2` ، مشتری `customer` و `customer2` و `customer3`
 
-```sh
-docker compose exec web python manage.py createsuperuser
-```
+بازسازی داده‌ی تستی از صفر: `docker compose down -v` و بعد دوباره `docker compose up --build`.

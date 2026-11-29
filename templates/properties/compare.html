@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load humanize amlak_tags %}
+{% block title %}مقایسه‌ی ملک‌ها{% endblock %}
+{% block content %}
+<h1>مقایسه‌ی ملک‌ها</h1>
+{% if properties %}
+  <div class="table-wrap">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th></th>
+          {% for item in properties %}
+            <th>
+              <a href="{% url 'property_detail' item.pk %}">{{ item.title }}</a>
+              <form method="post" action="{% url 'compare_toggle' item.pk %}">
+                {% csrf_token %}
+                <button class="button button-small button-outline" type="submit">حذف</button>
+              </form>
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th>قیمت</th>{% for item in properties %}<td>{{ item.price|intcomma }} تومان{% if item.deal_type == 'rent' %} / ماه{% endif %}</td>{% endfor %}</tr>
+        <tr><th>نوع معامله</th>{% for item in properties %}<td>{{ item.deal_type|fa }}</td>{% endfor %}</tr>
+        <tr><th>نوع ملک</th>{% for item in properties %}<td>{{ item.property_type|fa }}</td>{% endfor %}</tr>
+        <tr><th>متراژ</th>{% for item in properties %}<td>{{ item.area_sqm }} متر</td>{% endfor %}</tr>
+        <tr><th>خواب</th>{% for item in properties %}<td>{{ item.bedrooms }}</td>{% endfor %}</tr>
+        <tr><th>حمام</th>{% for item in properties %}<td>{{ item.bathrooms }}</td>{% endfor %}</tr>
+        <tr><th>محله</th>{% for item in properties %}<td>{{ item.neighborhood }}، {{ item.city }}</td>{% endfor %}</tr>
+        <tr><th>مشاور</th>{% for item in properties %}<td>{{ item.owner.get_full_name|default:item.owner.username }}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{% url 'compare_clear' %}">
+    {% csrf_token %}
+    <button class="button button-outline" type="submit">پاک کردن لیست مقایسه</button>
+  </form>
+{% else %}
+  <p class="empty">لیست مقایسه خالی است. حداکثر ۳ ملک را از لیست ملک‌ها با دکمه‌ی «مقایسه» اضافه کنید.</p>
+  <a class="button" href="{% url 'property_list' %}">مشاهده‌ی ملک‌ها</a>
+{% endif %}
+{% endblock %}

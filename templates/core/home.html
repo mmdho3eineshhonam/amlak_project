@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}خانه{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>خانه‌ی رویایی‌تان را پیدا کنید</h1>
+  <p>خرید و اجاره‌ی آپارتمان، خانه و ویلا با ارتباط مستقیم با مشاور املاک.</p>
+  <form class="hero-search" method="get" action="{% url 'property_list' %}">
+    <input type="text" name="query" placeholder="شهر یا محله (مثلاً نیاوران)">
+    <select name="deal_type">
+      <option value="">خرید یا اجاره</option>
+      <option value="sale">خرید</option>
+      <option value="rent">اجاره</option>
+    </select>
+    <button class="button" type="submit">جست‌وجو</button>
+  </form>
+</section>
+
+<section>
+  <div class="section-head">
+    <h2>ملک‌های تازه</h2>
+    <a href="{% url 'property_list' %}">مشاهده‌ی همه ←</a>
+  </div>
+  <div class="grid">
+    {% for item in featured_properties %}
+      {% include "partials/property_card.html" %}
+    {% empty %}
+      <p class="empty">هنوز ملکی منتشر نشده است.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

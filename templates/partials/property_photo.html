@@ -1,0 +1,11 @@
+{# عکس شاخص ملک: اولین عکس آپلودشده، وگرنه لینک cover_image، وگرنه عکس پیش‌فرض #}
+{% load static %}
+{% with photo=item.images.all.0 %}
+  {% if photo %}
+    <img src="{{ photo.image.url }}" alt="{{ item.title }}">
+  {% elif item.cover_image %}
+    <img src="{{ item.cover_image }}" alt="{{ item.title }}">
+  {% else %}
+    <img src="{% static 'images/homes/living-room.jpg' %}" alt="{{ item.title }}">
+  {% endif %}
+{% endwith %}

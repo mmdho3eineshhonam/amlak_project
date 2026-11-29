@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}ورود{% endblock %}
+{% block content %}
+<div class="form-card">
+  <h1>ورود</h1>
+  <form method="post" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {{ form.non_field_errors }}
+    <label>{{ form.username.label }}{{ form.username }}{{ form.username.errors }}</label>
+    <label>{{ form.password.label }}{{ form.password }}{{ form.password.errors }}</label>
+    <button class="button" type="submit">ورود</button>
+  </form>
+  <p class="muted">حساب ندارید؟ <a href="{% url 'register' %}">ثبت‌نام کنید</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% load static amlak_tags %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}املاک{% endblock %} | املاک</title>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="logo" href="{% url 'home' %}">املاک</a>
+      <nav class="main-nav">
+        <a href="{% url 'property_list' %}">ملک‌ها</a>
+        {% if user.is_authenticated %}
+          {% if user.role == 'customer' %}
+            <a href="{% url 'favorites' %}">علاقه‌مندی‌ها</a>
+            <a href="{% url 'compare' %}">مقایسه</a>
+            <a href="{% url 'my_inquiries' %}">پیام‌های من</a>
+          {% elif user.role == 'agent' %}
+            <a href="{% url 'agent_properties' %}">آگهی‌های من</a>
+            <a href="{% url 'agent_inquiries' %}">استعلام‌ها</a>
+          {% endif %}
+        {% endif %}
+      </nav>
+      <div class="auth-nav">
+        {% if user.is_authenticated %}
+          <span class="user-name">{{ user.get_full_name|default:user.username }} ({{ user.role|fa }})</span>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="button button-small button-outline" type="submit">خروج</button>
+          </form>
+        {% else %}
+          <a class="button button-small button-outline" href="{% url 'login' %}">ورود</a>
+          <a class="button button-small" href="{% url 'register' %}">ثبت‌نام</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% for message in messages %}
+      <div class="message message-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">املاک — پروژه‌ی درس برنامه‌نویسی وب (فاز دوم)</div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load amlak_tags %}
+{% block title %}استعلام‌ها{% endblock %}
+{% block content %}
+<h1>استعلام‌های ملک‌های من</h1>
+{% for inquiry, form in rows %}
+  <article class="panel">
+    <div class="panel-head">
+      <a href="{% url 'property_detail' inquiry.property.pk %}">{{ inquiry.property.title }}</a>
+      <span class="status status-{{ inquiry.status }}">{{ inquiry.status|fa }}</span>
+    </div>
+    <p class="muted">از طرف {{ inquiry.customer.get_full_name|default:inquiry.customer.username }} · {{ inquiry.created_at|date:"Y/m/d H:i" }}</p>
+    <p>{{ inquiry.message|linebreaksbr }}</p>
+
+    {% if inquiry.agent_response %}
+      <p class="reply"><strong>پاسخ ثبت‌شده:</strong> {{ inquiry.agent_response|linebreaksbr }}</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'inquiry_respond' inquiry.pk %}" class="stack">
+      {% csrf_token %}
+      <label>{{ form.agent_response.label }}{{ form.agent_response }}</label>
+      <button class="button button-small" type="submit">{% if inquiry.agent_response %}ویرایش پاسخ{% else %}ارسال پاسخ{% endif %}</button>
+    </form>
+  </article>
+{% empty %}
+  <p class="empty">هنوز استعلامی برای ملک‌های شما ثبت نشده است.</p>
+{% endfor %}
+{% endblock %}

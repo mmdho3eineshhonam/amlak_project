@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}ملک‌ها{% endblock %}
+{% block content %}
+<h1>ملک‌ها</h1>
+
+<form class="filter-form" method="get">
+  <div class="filter-grid">
+    <label>{{ form.query.label }}{{ form.query }}</label>
+    <label>{{ form.deal_type.label }}{{ form.deal_type }}</label>
+    <label>{{ form.property_type.label }}{{ form.property_type }}</label>
+    <label>{{ form.min_price.label }}{{ form.min_price }}</label>
+    <label>{{ form.max_price.label }}{{ form.max_price }}{{ form.max_price.errors }}</label>
+    <label>{{ form.min_area.label }}{{ form.min_area }}</label>
+    <label>{{ form.bedrooms.label }}{{ form.bedrooms }}</label>
+    <label>{{ form.sort.label }}{{ form.sort }}</label>
+  </div>
+  <button class="button" type="submit">اعمال فیلتر</button>
+  <a class="button button-outline" href="{% url 'property_list' %}">پاک کردن فیلترها</a>
+</form>
+
+<p class="muted">{{ properties|length }} ملک پیدا شد.</p>
+<div class="grid">
+  {% for item in properties %}
+    {% include "partials/property_card.html" %}
+  {% empty %}
+    <p class="empty">ملکی با این مشخصات پیدا نشد. فیلترها را تغییر دهید.</p>
+  {% endfor %}
+</div>
+{% endblock %}

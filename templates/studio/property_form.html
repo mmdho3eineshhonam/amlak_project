@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{% if editing %}ویرایش آگهی{% else %}ثبت آگهی جدید{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if editing %}ویرایش آگهی{% else %}ثبت آگهی جدید{% endif %}</h1>
+
+<form method="post" enctype="multipart/form-data" class="stack form-wide">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="filter-grid">
+    {% for field in form %}
+      {% if field.name != "amenities" and field.name != "photos" and field.name != "description" %}
+        <label>{{ field.label }}{{ field }}{{ field.errors }}</label>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <label>{{ form.description.label }}{{ form.description }}{{ form.description.errors }}</label>
+  <fieldset>
+    <legend>{{ form.amenities.label }}</legend>
+    <div class="checks">{{ form.amenities }}</div>
+  </fieldset>
+  <label>{{ form.photos.label }}{{ form.photos }}<small class="muted">حداکثر ۱۲ عکس JPG / PNG / WebP، هر کدام زیر ۱۰ مگابایت.</small>{{ form.photos.errors }}</label>
+
+  <div class="form-actions">
+    <button class="button button-outline" type="submit" name="publish" value="0">ذخیره به‌عنوان پیش‌نویس</button>
+    <button class="button" type="submit" name="publish" value="1">{% if editing %}ذخیره و انتشار{% else %}انتشار آگهی{% endif %}</button>
+    <a href="{% url 'agent_properties' %}">انصراف</a>
+  </div>
+</form>
+
+{% if editing and property.images.all %}
+  <h2>عکس‌های فعلی</h2>
+  <div class="photo-grid">
+    {% for photo in property.images.all %}
+      <div class="photo-item">
+        <img src="{{ photo.image.url }}" alt="">
+        <form method="post" action="{% url 'property_image_delete' property.pk photo.pk %}">
+          {% csrf_token %}
+          <button class="button button-small button-danger" type="submit">حذف عکس</button>
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
