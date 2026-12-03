@@ -1,29 +1,30 @@
-"""viewهای پروژه (فاز دوم).
+"""viewهای پروژه (فاز سوم: افزوده‌شدن Manager، session/cookie، لاگ، پیامک، املاک مشابه و نقشه).
 
 ساختار فایل:
   ۱. صفحات عمومی (خانه، لیست و جزئیات ملک)
   ۲. حساب کاربری (ثبت‌نام، ورود، خروج)
-  ۳. مشتری (استعلام، علاقه‌مندی‌ها، مقایسه)
-  ۴. مشاور (مدیریت آگهی‌ها و پاسخ به استعلام‌ها)
+  ۳. مشتری (استعلام، علاقه‌مندی‌ها)
+  ۴. مقایسه (مهمان و مشتری)
+  ۵. مشاور (مدیریت آگهی‌ها و پاسخ به استعلام‌ها)
 """
+import logging
 from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView as DjangoLoginView
-from django.core.exceptions import PermissionDenied
-from django.core.mail import send_mail
 from django.conf import settings
-from django.db.models import Q
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
-from inquiries.models import ComparisonSelection, Favorite, FavoriteList, Inquiry, InquiryNotification
+from inquiries.models import Favorite, FavoriteList, Inquiry
 from properties.models import Property, PropertyImage
 
 from .forms import (
@@ -35,8 +36,19 @@ from .forms import (
     PropertySearchForm,
     RegistrationForm,
 )
+from .services import notify_inquiry_response
+from .session_utils import (
+    COMPARE_SESSION_KEY,
+    clear_compare,
+    get_compare_ids,
+    merge_guest_compare,
+    read_last_search,
+    record_property_view,
+    remember_last_search,
+    toggle_compare,
+)
 
-MAX_COMPARE = 3
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- توابع کمکی
@@ -44,17 +56,17 @@ MAX_COMPARE = 3
 def require_role(user, role):
     """اگر نقش کاربر با نقش موردنیاز صفحه یکی نباشد، خطای ۴۰۳ می‌دهد."""
     if user.role != role:
+        logger.warning("Access denied: user %s (%s) needs role %s", user.username, user.role, role)
         raise PermissionDenied
 
 
-def customer_marks(user):
-    """شناسه‌ی ملک‌های ذخیره‌شده و ملک‌های لیست مقایسه‌ی مشتری (برای نشان دادن وضعیت دکمه‌ها)."""
+def card_marks(request):
+    """شناسه‌ی ملک‌های ذخیره‌شده و ملک‌های لیست مقایسه (برای نشان دادن وضعیت دکمه‌ها)."""
+    user = request.user
+    favorite_ids = set()
     if user.is_authenticated and user.role == User.Role.CUSTOMER:
-        return {
-            "favorite_ids": set(Favorite.objects.filter(user=user).values_list("property_id", flat=True)),
-            "compare_ids": set(ComparisonSelection.objects.filter(user=user).values_list("property_id", flat=True)),
-        }
-    return {"favorite_ids": set(), "compare_ids": set()}
+        favorite_ids = Favorite.objects.property_ids_for(user)
+    return {"favorite_ids": favorite_ids, "compare_ids": set(get_compare_ids(request))}
 
 
 def redirect_back(request, fallback):
@@ -68,54 +80,55 @@ def redirect_back(request, fallback):
 # ---------------------------------------------------------------- ۱. صفحات عمومی
 
 def home(request):
-    featured = Property.objects.filter(is_published=True).prefetch_related("images")[:3]
-    context = {"featured_properties": featured, **customer_marks(request.user)}
+    featured = Property.objects.published().with_photos()[:3]
+    last_search = read_last_search(request, PropertySearchForm.base_fields)
+    context = {"featured_properties": featured, "last_search": last_search, **card_marks(request)}
     return render(request, "core/home.html", context)
 
 
 def property_list(request):
     form = PropertySearchForm(request.GET or None)
-    properties = Property.objects.filter(is_published=True).prefetch_related("images")
+    properties = Property.objects.published().with_photos()
+    searched = False
 
     if form.is_valid():
-        data = form.cleaned_data
-        if data["query"]:
-            query = data["query"]
-            properties = properties.filter(Q(city__icontains=query) | Q(neighborhood__icontains=query))
-        if data["deal_type"]:
-            properties = properties.filter(deal_type=data["deal_type"])
-        if data["property_type"]:
-            properties = properties.filter(property_type=data["property_type"])
-        if data["min_price"] is not None:
-            properties = properties.filter(price__gte=data["min_price"])
-        if data["max_price"] is not None:
-            properties = properties.filter(price__lte=data["max_price"])
-        if data["min_area"] is not None:
-            properties = properties.filter(area_sqm__gte=data["min_area"])
-        if data["bedrooms"] is not None:
-            properties = properties.filter(bedrooms__gte=data["bedrooms"])
-        ordering = {
-            "price_low": "price",
-            "price_high": "-price",
-            "area": "-area_sqm",
-        }.get(data["sort"], "-created_at")
-        properties = properties.order_by(ordering)
+        properties = properties.search(form.cleaned_data)
+        searched = bool(request.GET)
 
-    context = {"form": form, "properties": properties, **customer_marks(request.user)}
-    return render(request, "properties/list.html", context)
+    context = {"form": form, "properties": properties, **card_marks(request)}
+    response = render(request, "properties/list.html", context)
+    if searched:
+        remember_last_search(response, request.GET, PropertySearchForm.base_fields)
+    return response
+
+
+@require_POST
+def forget_last_search(request):
+    """کوکی آخرین جست‌وجو را پاک می‌کند."""
+    response = redirect_back(request, "home")
+    response.delete_cookie(settings.LAST_SEARCH_COOKIE)
+    logger.info("last_search cookie deleted")
+    return response
 
 
 def property_detail(request, pk):
-    prop = get_object_or_404(Property.objects.prefetch_related("images", "amenities"), pk=pk)
+    prop = get_object_or_404(Property.objects.with_photos().prefetch_related("amenities").select_related("owner"), pk=pk)
     # آگهی منتشر نشده فقط برای صاحب آن قابل مشاهده است
     if not prop.is_published and prop.owner != request.user:
+        logger.warning("Unpublished property #%s requested by %s", prop.pk, request.user)
         raise Http404
-    marks = customer_marks(request.user)
+    if prop.is_published:
+        record_property_view(request, prop)
+
+    marks = card_marks(request)
     context = {
         "property": prop,
         "inquiry_form": InquiryForm(),
         "is_favorite": prop.pk in marks["favorite_ids"],
         "in_compare": prop.pk in marks["compare_ids"],
+        "similar_properties": Property.objects.similar_to(prop).with_photos()[:3],
+        "has_map_point": prop.latitude is not None and prop.longitude is not None,
+        **marks,
     }
     return render(request, "properties/detail.html", context)
 
@@ -127,32 +140,52 @@ def register(request):
         return redirect("home")
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        guest_ids = request.session.get(COMPARE_SESSION_KEY, [])
         user = form.save()
         login(request, user)
+        merge_guest_compare(request, guest_ids, user)
+        logger.info("New user registered: %s (%s)", user.username, user.role)
         messages.success(request, "ثبت‌نام با موفقیت انجام شد. خوش آمدید!")
         return redirect("agent_properties" if user.role == User.Role.AGENT else "home")
+    if request.method == "POST":
+        logger.warning("Registration form rejected: %s", list(form.errors))
     return render(request, "accounts/register.html", {"form": form})
 
 
 class LoginView(DjangoLoginView):
-    """ورود؛ مشاور بعد از ورود به صفحه‌ی آگهی‌های خودش می‌رود."""
+    """ورود؛ مشاور بعد از ورود به صفحه‌ی آگهی‌های خودش می‌رود.
+
+    مدیریت session بعد از ورود:
+      - «مرا به خاطر بسپار» تیک خورده: session ۱۴ روز می‌ماند، وگرنه با بستن مرورگر تمام می‌شود.
+      - ملک‌هایی که مهمان برای مقایسه انتخاب کرده بود به لیست مقایسه‌ی مشتری منتقل می‌شود.
+    """
 
     template_name = "accounts/login.html"
     authentication_form = LoginForm
     redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        guest_ids = self.request.session.get(COMPARE_SESSION_KEY, [])
+        response = super().form_valid(form)  # ورود کاربر (login) در این خط انجام می‌شود
+        if form.cleaned_data.get("remember"):
+            self.request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+        else:
+            self.request.session.set_expiry(0)  # تا بستن مرورگر
+        merge_guest_compare(self.request, guest_ids, self.request.user)
+        return response
 
     def get_success_url(self):
         url = self.get_redirect_url()
         if url:
             return url
         if self.request.user.role == User.Role.AGENT:
-            return "/studio/properties/"
-        return "/"
+            return reverse("agent_properties")
+        return reverse("home")
 
 
 @require_POST
 def logout_view(request):
-    logout(request)
+    logout(request)  # session کاربر پاک می‌شود
     messages.info(request, "از حساب کاربری خارج شدید.")
     return redirect("home")
 
@@ -163,15 +196,17 @@ def logout_view(request):
 @require_POST
 def submit_inquiry(request, pk):
     require_role(request.user, User.Role.CUSTOMER)
-    prop = get_object_or_404(Property, pk=pk, is_published=True)
+    prop = get_object_or_404(Property.objects.published(), pk=pk)
     form = InquiryForm(request.POST)
     if form.is_valid():
         inquiry = form.save(commit=False)
         inquiry.property = prop
         inquiry.customer = request.user
         inquiry.save()  # وضعیت پیش‌فرض: «جدید»
+        logger.info("Inquiry #%s created by %s for property #%s", inquiry.pk, request.user.username, prop.pk)
         messages.success(request, "پیام شما برای مشاور ارسال شد.")
     else:
+        logger.warning("Empty inquiry rejected (user %s, property #%s)", request.user.username, prop.pk)
         messages.error(request, "متن پیام را وارد کنید.")
     return redirect("property_detail", pk=prop.pk)
 
@@ -179,7 +214,7 @@ def submit_inquiry(request, pk):
 @login_required
 def my_inquiries(request):
     require_role(request.user, User.Role.CUSTOMER)
-    inquiries = Inquiry.objects.filter(customer=request.user).select_related("property")
+    inquiries = Inquiry.objects.for_customer(request.user)
     return render(request, "properties/my_inquiries.html", {"inquiries": inquiries})
 
 
@@ -195,16 +230,15 @@ def favorites(request):
 def favorite_toggle(request, pk):
     """اگر ملک ذخیره شده باشد حذفش می‌کند، وگرنه به لیست پیش‌فرض اضافه‌اش می‌کند."""
     require_role(request.user, User.Role.CUSTOMER)
-    prop = get_object_or_404(Property, pk=pk, is_published=True)
+    prop = get_object_or_404(Property.objects.published(), pk=pk)
     existing = Favorite.objects.filter(user=request.user, property=prop)
     if existing.exists():
         existing.delete()
+        logger.info("Property #%s removed from favorites by %s", prop.pk, request.user.username)
         messages.info(request, "ملک از علاقه‌مندی‌ها حذف شد.")
     else:
-        default_list, _ = FavoriteList.objects.get_or_create(
-            user=request.user, is_default=True, defaults={"name": "علاقه‌مندی‌ها"}
-        )
-        Favorite.objects.create(user=request.user, list=default_list, property=prop)
+        Favorite.objects.create(user=request.user, list=FavoriteList.objects.default_for(request.user), property=prop)
+        logger.info("Property #%s saved to favorites by %s", prop.pk, request.user.username)
         messages.success(request, "ملک به علاقه‌مندی‌ها اضافه شد.")
     return redirect_back(request, "favorites")
 
@@ -214,6 +248,7 @@ def favorite_toggle(request, pk):
 def favorite_remove(request, favorite_id):
     require_role(request.user, User.Role.CUSTOMER)
     get_object_or_404(Favorite, pk=favorite_id, user=request.user).delete()
+    logger.info("Favorite #%s removed by %s", favorite_id, request.user.username)
     messages.info(request, "ملک از لیست حذف شد.")
     return redirect("favorites")
 
@@ -229,56 +264,62 @@ def favorite_list_create(request):
             messages.error(request, "لیستی با این نام دارید.")
         else:
             FavoriteList.objects.create(user=request.user, name=name)
+            logger.info("Favorite list '%s' created by %s", name, request.user.username)
             messages.success(request, "لیست جدید ساخته شد.")
     else:
         messages.error(request, "نام لیست معتبر نیست.")
     return redirect("favorites")
 
 
-@login_required
+# ---------------------------------------------------------------- ۴. مقایسه (مهمان و مشتری)
+
+def _forbid_agents(user):
+    """مقایسه‌ی ملک فقط برای مهمان و مشتری است."""
+    if user.is_authenticated and user.role == User.Role.AGENT:
+        logger.warning("Agent %s tried to use comparison", user.username)
+        raise PermissionDenied
+
+
 def compare(request):
-    require_role(request.user, User.Role.CUSTOMER)
-    selections = ComparisonSelection.objects.filter(user=request.user).select_related("property__owner")
-    properties = [s.property for s in selections]
+    _forbid_agents(request.user)
+    ids = get_compare_ids(request)
+    found = {p.pk: p for p in Property.objects.published().with_photos().select_related("owner").filter(pk__in=ids)}
+    properties = [found[pk] for pk in ids if pk in found]  # به ترتیب انتخاب
     return render(request, "properties/compare.html", {"properties": properties})
 
 
-@login_required
 @require_POST
 def compare_toggle(request, pk):
     """ملک را به لیست مقایسه اضافه یا از آن حذف می‌کند (حداکثر ۳ ملک)."""
-    require_role(request.user, User.Role.CUSTOMER)
-    prop = get_object_or_404(Property, pk=pk, is_published=True)
-    existing = ComparisonSelection.objects.filter(user=request.user, property=prop)
-    if existing.exists():
-        existing.delete()
-        messages.info(request, "ملک از لیست مقایسه حذف شد.")
-    elif ComparisonSelection.objects.filter(user=request.user).count() >= MAX_COMPARE:
-        messages.error(request, "حداکثر ۳ ملک را می‌توان با هم مقایسه کرد.")
-    else:
-        ComparisonSelection.objects.create(user=request.user, property=prop)
+    _forbid_agents(request.user)
+    prop = get_object_or_404(Property.objects.published(), pk=pk)
+    result = toggle_compare(request, prop)
+    if result == "added":
         messages.success(request, "ملک به لیست مقایسه اضافه شد.")
+    elif result == "removed":
+        messages.info(request, "ملک از لیست مقایسه حذف شد.")
+    else:
+        messages.error(request, "حداکثر ۳ ملک را می‌توان با هم مقایسه کرد.")
     return redirect_back(request, "compare")
 
 
-@login_required
 @require_POST
 def compare_clear(request):
-    require_role(request.user, User.Role.CUSTOMER)
-    ComparisonSelection.objects.filter(user=request.user).delete()
+    _forbid_agents(request.user)
+    clear_compare(request)
     return redirect("compare")
 
 
-# ---------------------------------------------------------------- ۴. مشاور
+# ---------------------------------------------------------------- ۵. مشاور
 
 @login_required
 def agent_properties(request):
     require_role(request.user, User.Role.AGENT)
-    properties = Property.objects.filter(owner=request.user).prefetch_related("images")
+    properties = Property.objects.owned_by(request.user).with_photos()
     return render(request, "studio/properties.html", {"properties": properties})
 
 
-def _save_property(request, form, prop=None):
+def _save_property(request, form):
     """ذخیره‌ی آگهی و عکس‌های آپلودشده؛ دکمه‌ی «انتشار» یا «پیش‌نویس» وضعیت انتشار را مشخص می‌کند."""
     prop = form.save(commit=False)
     prop.owner = request.user
@@ -299,29 +340,36 @@ def property_create(request):
     form = PropertyForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         prop = _save_property(request, form)
+        logger.info("Property #%s created by %s (published=%s)", prop.pk, request.user.username, prop.is_published)
         messages.success(request, "آگهی منتشر شد." if prop.is_published else "آگهی به‌صورت پیش‌نویس ذخیره شد.")
         return redirect("agent_properties")
+    if request.method == "POST":
+        logger.warning("Property form rejected for %s: %s", request.user.username, list(form.errors))
     return render(request, "studio/property_form.html", {"form": form, "editing": False})
 
 
 @login_required
 def property_edit(request, pk):
     require_role(request.user, User.Role.AGENT)
-    prop = get_object_or_404(Property, pk=pk, owner=request.user)  # فقط صاحب آگهی
+    prop = get_object_or_404(Property.objects.owned_by(request.user), pk=pk)  # فقط صاحب آگهی
     form = PropertyForm(request.POST or None, request.FILES or None, instance=prop)
     if request.method == "POST" and form.is_valid():
-        _save_property(request, form, prop)
+        _save_property(request, form)
+        logger.info("Property #%s updated by %s", prop.pk, request.user.username)
         messages.success(request, "تغییرات ذخیره شد.")
         return redirect("agent_properties")
+    if request.method == "POST":
+        logger.warning("Property form rejected for %s: %s", request.user.username, list(form.errors))
     return render(request, "studio/property_form.html", {"form": form, "editing": True, "property": prop})
 
 
 @login_required
 def property_delete(request, pk):
     require_role(request.user, User.Role.AGENT)
-    prop = get_object_or_404(Property, pk=pk, owner=request.user)
+    prop = get_object_or_404(Property.objects.owned_by(request.user), pk=pk)
     if request.method == "POST":
         prop.delete()  # عکس‌ها، استعلام‌ها، علاقه‌مندی‌ها و مقایسه‌های مرتبط هم (CASCADE) حذف می‌شوند
+        logger.info("Property #%s deleted by %s", pk, request.user.username)
         messages.success(request, "آگهی حذف شد.")
         return redirect("agent_properties")
     return render(request, "studio/property_confirm_delete.html", {"property": prop})
@@ -331,9 +379,10 @@ def property_delete(request, pk):
 @require_POST
 def property_publish_toggle(request, pk):
     require_role(request.user, User.Role.AGENT)
-    prop = get_object_or_404(Property, pk=pk, owner=request.user)
+    prop = get_object_or_404(Property.objects.owned_by(request.user), pk=pk)
     prop.is_published = not prop.is_published
     prop.save(update_fields=("is_published", "updated_at"))
+    logger.info("Property #%s %s by %s", prop.pk, "published" if prop.is_published else "unpublished", request.user.username)
     messages.success(request, "آگهی منتشر شد." if prop.is_published else "آگهی به پیش‌نویس برگشت.")
     return redirect("agent_properties")
 
@@ -344,6 +393,7 @@ def property_image_delete(request, pk, image_id):
     require_role(request.user, User.Role.AGENT)
     image = get_object_or_404(PropertyImage, pk=image_id, property__pk=pk, property__owner=request.user)
     image.delete()
+    logger.info("Image #%s of property #%s deleted by %s", image_id, pk, request.user.username)
     messages.info(request, "عکس حذف شد.")
     return redirect("property_edit", pk=pk)
 
@@ -351,42 +401,26 @@ def property_image_delete(request, pk, image_id):
 @login_required
 def agent_inquiries(request):
     require_role(request.user, User.Role.AGENT)
-    inquiries = Inquiry.objects.filter(property__owner=request.user).select_related("property", "customer")
+    inquiries = Inquiry.objects.for_agent(request.user).prefetch_related("notifications")
     rows = [(inquiry, InquiryResponseForm(instance=inquiry)) for inquiry in inquiries]
     return render(request, "studio/inquiries.html", {"rows": rows})
-
-
-def notify_customer(inquiry):
-    """اطلاع‌رسانی پاسخ به مشتری با ایمیل و ثبت نتیجه در InquiryNotification."""
-    try:
-        send_mail(
-            "مشاور به درخواست شما پاسخ داد",
-            f"مشاور به پیام شما درباره‌ی «{inquiry.property.title}» پاسخ داد. برای دیدن پاسخ وارد سایت شوید.",
-            settings.DEFAULT_FROM_EMAIL,
-            [inquiry.customer.email],
-        )
-        InquiryNotification.objects.create(inquiry=inquiry, channel=InquiryNotification.Channel.EMAIL, sent=True)
-        inquiry.response_email_sent_at = timezone.now()
-        inquiry.save(update_fields=("response_email_sent_at",))
-    except Exception as error:  # ارسال ناموفق نباید ثبت پاسخ را خراب کند
-        InquiryNotification.objects.create(
-            inquiry=inquiry, channel=InquiryNotification.Channel.EMAIL, sent=False, error=str(error)[:240]
-        )
 
 
 @login_required
 @require_POST
 def inquiry_respond(request, pk):
     require_role(request.user, User.Role.AGENT)
-    inquiry = get_object_or_404(Inquiry, pk=pk, property__owner=request.user)  # فقط استعلام‌های ملک‌های خودش
+    inquiry = get_object_or_404(Inquiry.objects.for_agent(request.user), pk=pk)  # فقط استعلام‌های ملک‌های خودش
     form = InquiryResponseForm(request.POST, instance=inquiry)
     if form.is_valid():
         inquiry = form.save(commit=False)
         inquiry.status = Inquiry.Status.ANSWERED
         inquiry.responded_at = timezone.now()
         inquiry.save()
-        notify_customer(inquiry)
+        logger.info("Inquiry #%s answered by %s", inquiry.pk, request.user.username)
+        notify_inquiry_response(inquiry)  # ایمیل و پیامک به مشتری
         messages.success(request, "پاسخ ثبت شد و به مشتری اطلاع داده شد.")
     else:
+        logger.warning("Empty reply rejected for inquiry #%s", pk)
         messages.error(request, "متن پاسخ را وارد کنید.")
     return redirect("agent_inquiries")

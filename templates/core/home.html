@@ -13,6 +13,16 @@
     </select>
     <button class="button" type="submit">جست‌وجو</button>
   </form>
+  {% if last_search %}
+    <div class="last-search">
+      <a href="{% url 'property_list' %}?{{ last_search }}">↻ ادامه‌ی آخرین جست‌وجوی شما</a>
+      <form method="post" action="{% url 'forget_last_search' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'home' %}">
+        <button class="button button-small button-outline" type="submit">فراموش کن</button>
+      </form>
+    </div>
+  {% endif %}
 </section>
 
 <section>

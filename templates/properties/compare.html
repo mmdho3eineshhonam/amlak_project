@@ -3,6 +3,9 @@
 {% block title %}مقایسه‌ی ملک‌ها{% endblock %}
 {% block content %}
 <h1>مقایسه‌ی ملک‌ها</h1>
+{% if not user.is_authenticated %}
+  <p class="muted">بدون ورود هم می‌توانید مقایسه کنید؛ اگر وارد حساب مشتری شوید، این لیست به حساب شما منتقل می‌شود.</p>
+{% endif %}
 {% if properties %}
   <div class="table-wrap">
     <table class="compare-table">

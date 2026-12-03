@@ -14,6 +14,16 @@
 
     {% if inquiry.agent_response %}
       <p class="reply"><strong>پاسخ ثبت‌شده:</strong> {{ inquiry.agent_response|linebreaksbr }}</p>
+      <p class="muted">
+        اطلاع‌رسانی به مشتری:
+        {% for note in inquiry.notifications.all %}
+          <span class="status {% if note.sent %}status-answered{% else %}status-new{% endif %}">
+            {% if note.channel == 'email' %}ایمیل{% else %}پیامک{% endif %}: {% if note.sent %}ارسال شد{% else %}ناموفق{% endif %}
+          </span>
+        {% empty %}
+          ثبت نشده
+        {% endfor %}
+      </p>
     {% endif %}
 
     <form method="post" action="{% url 'inquiry_respond' inquiry.pk %}" class="stack">

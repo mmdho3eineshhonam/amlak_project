@@ -9,15 +9,17 @@
     <p class="muted">{{ item.neighborhood }}، {{ item.city }} · {{ item.property_type|fa }}</p>
     <p class="muted">{{ item.area_sqm }} متر · {{ item.bedrooms }} خواب · {{ item.bathrooms }} حمام</p>
     <p class="price">{{ item.price|intcomma }} تومان{% if item.deal_type == 'rent' %} / ماه{% endif %}</p>
-    {% if user.is_authenticated and user.role == 'customer' %}
+    {% if user.role != 'agent' %}
       <div class="card-actions">
-        <form method="post" action="{% url 'favorite_toggle' item.pk %}">
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <button class="button button-small button-outline" type="submit">
-            {% if item.pk in favorite_ids %}♥ ذخیره شده{% else %}♡ ذخیره{% endif %}
-          </button>
-        </form>
+        {% if user.is_authenticated %}
+          <form method="post" action="{% url 'favorite_toggle' item.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="button button-small button-outline" type="submit">
+              {% if item.pk in favorite_ids %}♥ ذخیره شده{% else %}♡ ذخیره{% endif %}
+            </button>
+          </form>
+        {% endif %}
         <form method="post" action="{% url 'compare_toggle' item.pk %}">
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ request.get_full_path }}">

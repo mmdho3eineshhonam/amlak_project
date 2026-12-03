@@ -7,6 +7,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("homes/", views.property_list, name="property_list"),
     path("homes/<int:pk>/", views.property_detail, name="property_detail"),
+    path("search/forget/", views.forget_last_search, name="forget_last_search"),
     # حساب کاربری
     path("accounts/register/", views.register, name="register"),
     path("accounts/login/", views.LoginView.as_view(), name="login"),

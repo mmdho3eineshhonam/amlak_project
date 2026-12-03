@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}املاک{% endblock %} | املاک</title>
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
   <header class="site-header">
@@ -13,10 +14,12 @@
       <a class="logo" href="{% url 'home' %}">املاک</a>
       <nav class="main-nav">
         <a href="{% url 'property_list' %}">ملک‌ها</a>
+        {% if user.role != 'agent' %}
+          <a href="{% url 'compare' %}">مقایسه{% if compare_count %} ({{ compare_count }}){% endif %}</a>
+        {% endif %}
         {% if user.is_authenticated %}
           {% if user.role == 'customer' %}
             <a href="{% url 'favorites' %}">علاقه‌مندی‌ها</a>
-            <a href="{% url 'compare' %}">مقایسه</a>
             <a href="{% url 'my_inquiries' %}">پیام‌های من</a>
           {% elif user.role == 'agent' %}
             <a href="{% url 'agent_properties' %}">آگهی‌های من</a>
@@ -47,7 +50,8 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container">املاک — پروژه‌ی درس برنامه‌نویسی وب (فاز دوم)</div>
+    <div class="container">املاک — پروژه‌ی درس برنامه‌نویسی وب (فاز سوم)</div>
   </footer>
+  {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% load humanize amlak_tags %}
 {% block title %}{{ property.title }}{% endblock %}
+{% block extra_head %}
+  {% if has_map_point %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  {% endif %}
+{% endblock %}
 {% block content %}
 <p class="breadcrumbs"><a href="{% url 'home' %}">خانه</a> › <a href="{% url 'property_list' %}">ملک‌ها</a> › {{ property.title }}</p>
 
@@ -14,13 +19,15 @@
     <h1>{{ property.title }}</h1>
     <p class="muted">{{ property.neighborhood }}، {{ property.city }}{% if property.address %} — {{ property.address }}{% endif %}</p>
   </div>
-  {% if user.is_authenticated and user.role == 'customer' %}
+  {% if user.role != 'agent' and property.is_published %}
     <div class="card-actions">
-      <form method="post" action="{% url 'favorite_toggle' property.pk %}">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ request.path }}">
-        <button class="button button-outline" type="submit">{% if is_favorite %}♥ ذخیره شده{% else %}♡ ذخیره{% endif %}</button>
-      </form>
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'favorite_toggle' property.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button class="button button-outline" type="submit">{% if is_favorite %}♥ ذخیره شده{% else %}♡ ذخیره{% endif %}</button>
+        </form>
+      {% endif %}
       <form method="post" action="{% url 'compare_toggle' property.pk %}">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.path }}">
@@ -51,6 +58,7 @@
       <tr><th>تعداد حمام</th><td>{{ property.bathrooms }}</td></tr>
       {% if property.built_year %}<tr><th>سال ساخت</th><td>{{ property.built_year }}</td></tr>{% endif %}
       <tr><th>مشاور</th><td>{{ property.owner.get_full_name|default:property.owner.username }}</td></tr>
+      <tr><th>بازدید</th><td>{{ property.views_count }}</td></tr>
     </table>
     {% if property.description %}
       <h2>توضیحات</h2>
@@ -59,6 +67,14 @@
     {% if property.amenities.all %}
       <h2>امکانات</h2>
       <ul class="chips">{% for amenity in property.amenities.all %}<li>{{ amenity.name }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if has_map_point %}
+      <h2>موقعیت روی نقشه</h2>
+      <div id="map" class="map-box"></div>
+      <p class="muted">
+        اگر نقشه بارگذاری نشد:
+        <a href="https://www.openstreetmap.org/?mlat={{ property.latitude|stringformat:'s' }}&amp;mlon={{ property.longitude|stringformat:'s' }}#map=16/{{ property.latitude|stringformat:'s' }}/{{ property.longitude|stringformat:'s' }}" target="_blank" rel="noopener">مشاهده در OpenStreetMap</a>
+      </p>
     {% endif %}
   </section>
 
@@ -79,4 +95,33 @@
     {% endif %}
   </aside>
 </div>
+
+{% if similar_properties %}
+  <section class="similar">
+    <h2>املاک مشابه</h2>
+    <p class="muted">هم‌شهر، هم‌نوع و با همین نوع معامله</p>
+    <div class="grid">
+      {% for item in similar_properties %}
+        {% include "partials/property_card.html" %}
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  {% if has_map_point %}
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+      // نقشه‌ی OpenStreetMap با کتابخانه‌ی Leaflet؛ مختصات از مدل Property می‌آید
+      var lat = {{ property.latitude|stringformat:"s" }};
+      var lng = {{ property.longitude|stringformat:"s" }};
+      var map = L.map("map").setView([lat, lng], 15);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+      L.marker([lat, lng]).addTo(map);
+    </script>
+  {% endif %}
 {% endblock %}

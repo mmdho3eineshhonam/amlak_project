@@ -1,10 +1,14 @@
-"""Formهای پروژه (فاز دوم)."""
+"""Formهای پروژه (فاز سوم: فیلد «مرا به خاطر بسپار» و لاگ اعتبارسنجی اضافه شد)."""
+import logging
+
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from accounts.models import User
 from inquiries.models import FavoriteList, Inquiry
 from properties.models import Property
+
+logger = logging.getLogger(__name__)
 
 PROPERTY_TYPE_CHOICES = [
     ("apartment", "آپارتمان"), ("house", "خانه"), ("villa", "ویلا"), ("land", "زمین"),
@@ -17,6 +21,7 @@ class LoginForm(AuthenticationForm):
 
     username = forms.CharField(label="نام کاربری")
     password = forms.CharField(label="رمز عبور", widget=forms.PasswordInput)
+    remember = forms.BooleanField(required=False, label="مرا به خاطر بسپار (۱۴ روز)")
 
 
 class RegistrationForm(UserCreationForm):
@@ -48,6 +53,7 @@ class RegistrationForm(UserCreationForm):
     def clean_email(self):
         email = self.cleaned_data["email"].lower().strip()
         if User.objects.filter(email__iexact=email).exists():
+            logger.warning("Registration rejected: duplicate email %s", email)
             raise forms.ValidationError("با این ایمیل قبلاً ثبت‌نام شده است.")
         return email
 
@@ -74,6 +80,7 @@ class PropertySearchForm(forms.Form):
         cleaned = super().clean()
         low, high = cleaned.get("min_price"), cleaned.get("max_price")
         if low is not None and high is not None and low > high:
+            logger.info("Search rejected: min_price %s > max_price %s", low, high)
             self.add_error("max_price", "حداکثر قیمت باید بیشتر از حداقل قیمت باشد.")
         return cleaned
 
@@ -95,8 +102,10 @@ class MultipleImageField(forms.ImageField):
         for uploaded in files:
             image = super().clean(uploaded, initial)
             if image.size > 10 * 1024 * 1024:
+                logger.warning("Upload rejected: %s is larger than 10MB", image.name)
                 raise forms.ValidationError("حجم هر عکس باید کمتر از ۱۰ مگابایت باشد.")
             if image.content_type not in ("image/jpeg", "image/png", "image/webp"):
+                logger.warning("Upload rejected: %s has type %s", image.name, image.content_type)
                 raise forms.ValidationError("فقط عکس JPG، PNG یا WebP بارگذاری کنید.")
             cleaned.append(image)
         return cleaned
@@ -146,6 +155,7 @@ class PropertyForm(forms.ModelForm):
         photos = cleaned.get("photos") or []
         existing = self.instance.images.count() if self.instance.pk else 0
         if existing + len(photos) > 12:
+            logger.warning("Too many photos: %s existing + %s new", existing, len(photos))
             self.add_error("photos", "هر ملک حداکثر ۱۲ عکس می‌تواند داشته باشد.")
         return cleaned
 

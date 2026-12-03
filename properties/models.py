@@ -1,6 +1,70 @@
+import logging
+
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
+
+
+class PropertyQuerySet(models.QuerySet):
+    """کوئری‌های آماده‌ی ملک؛ از راه Property.objects قابل استفاده‌اند و پشت‌سرهم زنجیر می‌شوند."""
+
+    def published(self):
+        """فقط آگهی‌های منتشرشده."""
+        return self.filter(is_published=True)
+
+    def owned_by(self, user):
+        """آگهی‌های یک مشاور."""
+        return self.filter(owner=user)
+
+    def with_photos(self):
+        """عکس‌ها را همراه ملک‌ها یکجا می‌خواند (جلوگیری از کوئری اضافه برای هر ملک)."""
+        return self.prefetch_related("images")
+
+    def with_map_point(self):
+        """ملک‌هایی که مختصات جغرافیایی دارند."""
+        return self.filter(latitude__isnull=False, longitude__isnull=False)
+
+    def search(self, filters):
+        """اعمال فیلترهای فرم جست‌وجو (cleaned_data فرم PropertySearchForm) روی ملک‌ها."""
+        logger.debug("Property search filters: %s", {k: v for k, v in filters.items() if v not in (None, "")})
+        result = self
+        if filters.get("query"):
+            result = result.filter(
+                models.Q(city__icontains=filters["query"]) | models.Q(neighborhood__icontains=filters["query"])
+            )
+        if filters.get("deal_type"):
+            result = result.filter(deal_type=filters["deal_type"])
+        if filters.get("property_type"):
+            result = result.filter(property_type=filters["property_type"])
+        if filters.get("min_price") is not None:
+            result = result.filter(price__gte=filters["min_price"])
+        if filters.get("max_price") is not None:
+            result = result.filter(price__lte=filters["max_price"])
+        if filters.get("min_area") is not None:
+            result = result.filter(area_sqm__gte=filters["min_area"])
+        if filters.get("bedrooms") is not None:
+            result = result.filter(bedrooms__gte=filters["bedrooms"])
+        ordering = {"price_low": "price", "price_high": "-price", "area": "-area_sqm"}.get(filters.get("sort"), "-created_at")
+        return result.order_by(ordering)
+
+    def similar_to(self, property_obj):
+        """ملک‌های مشابه: منتشرشده، هم‌شهر، هم‌نوع و هم‌نوع معامله (خودِ ملک حذف می‌شود)."""
+        logger.debug("Looking for properties similar to #%s", property_obj.pk)
+        return (
+            self.published()
+            .exclude(pk=property_obj.pk)
+            .filter(
+                city=property_obj.city,
+                deal_type=property_obj.deal_type,
+                property_type=property_obj.property_type,
+            )
+        )
+
+
+class PropertyManager(models.Manager.from_queryset(PropertyQuerySet)):
+    """Manager پیش‌فرض ملک (Property.objects): همه‌ی متدهای PropertyQuerySet را مستقیم هم دارد."""
 
 
 class Amenity(models.Model):
@@ -53,6 +117,8 @@ class Property(models.Model):
     views_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = PropertyManager()
 
     class Meta:
         ordering = ("-created_at",)

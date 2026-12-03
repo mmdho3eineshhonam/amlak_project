@@ -1,9 +1,10 @@
-"""ورود داده‌ی تستی (فاز دوم): کاربران، امکانات، ملک‌ها و عکس‌هایشان، استعلام‌ها، علاقه‌مندی‌ها و مقایسه.
+"""ورود داده‌ی تستی (فاز دوم؛ در فاز سوم مختصات نقشه، اعلان پیامکی و لاگ اضافه شد): کاربران، امکانات، ملک‌ها و عکس‌هایشان، استعلام‌ها، علاقه‌مندی‌ها و مقایسه.
 
 این دستور idempotent است: چندبار اجرا شود، داده‌ی تکراری ساخته نمی‌شود.
 اجرا:  python manage.py seed_demo
 (هنگام بالا آمدن داکر، docker-entrypoint.sh خودش آن را اجرا می‌کند.)
 """
+import logging
 from datetime import timedelta
 
 from django.conf import settings
@@ -14,6 +15,8 @@ from django.utils import timezone
 from accounts.models import User
 from inquiries.models import ComparisonSelection, Favorite, FavoriteList, Inquiry, InquiryNotification
 from properties.models import Amenity, Property, PropertyImage
+
+logger = logging.getLogger(__name__)
 
 PASSWORD = "amlak-demo-2026"
 PHOTO_DIR = settings.BASE_DIR / "static" / "images" / "homes"
@@ -49,16 +52,30 @@ PROPERTIES = [
      11_300_000_000, 0, 2, 2, 1402, "bright-interior.jpg", False, [0, 4], 0),
 ]
 
+# مختصات نقشه (عرض، طول) هر ملک؛ نمونه‌ها در دو جفت «مشابه» برای نمایش بخش املاک مشابه چیده شده‌اند
+COORDINATES = {
+    "niavaran-sunny-apartment": (35.8102, 51.4707),
+    "darband-garden-villa": (35.8030, 51.4270),
+    "jordan-quiet-apartment": (35.7660, 51.4210),
+    "saadat-abad-modern": (35.7870, 51.3750),
+    "lavasan-mountain-house": (35.8190, 51.6370),
+    "elahiyeh-rent-apartment": (35.7920, 51.4150),
+    "velenjak-sunset-home": (35.8070, 51.3970),
+    "pasdaran-draft-apartment": (35.7790, 51.4540),
+}
+
 
 class Command(BaseCommand):
     help = "ساخت داده‌ی تستی برای توسعه و ارائه."
 
     def handle(self, *args, **options):
+        logger.info("Seeding demo data ...")
         users = self.create_users()
         amenities = [Amenity.objects.get_or_create(name=name)[0] for name in AMENITIES]
         homes = self.create_properties(users, amenities)
         self.create_favorites_and_comparison(users, homes)
         self.create_inquiries(users, homes)
+        logger.info("Demo data is ready")
         self.stdout.write(self.style.SUCCESS(
             f"داده‌ی تستی آماده است. کاربران: agent, agent2, customer, customer2, customer3 | رمز همه: {PASSWORD}"
         ))
@@ -74,6 +91,7 @@ class Command(BaseCommand):
             if created:
                 user.set_password(PASSWORD)
                 user.save(update_fields=("password",))
+                logger.info("Demo user created: %s (%s)", username, role)
             users[username] = user
         return users
 
@@ -88,11 +106,13 @@ class Command(BaseCommand):
                     "address": f"{hood}، تهران", "property_type": ptype, "deal_type": deal,
                     "area_sqm": area, "price": price, "deposit": deposit, "bedrooms": beds,
                     "bathrooms": baths, "built_year": year, "is_published": published, "views_count": views,
+                    "latitude": COORDINATES[slug][0], "longitude": COORDINATES[slug][1],
                     "description": f"{title}؛ ملکی نورگیر با دسترسی عالی و امکانات کامل در محله‌ی {hood}.",
                 },
             )
             if created:
                 home.amenities.set([amenities[i] for i in amenity_ids])
+                logger.info("Demo property created: %s", slug)
             if not home.images.exists():
                 with open(PHOTO_DIR / photo, "rb") as file:
                     PropertyImage.objects.create(property=home, image=File(file, name=photo), alt_text=title)
@@ -137,6 +157,7 @@ class Command(BaseCommand):
         )
         if created:
             InquiryNotification.objects.create(inquiry=answered, channel=InquiryNotification.Channel.EMAIL, sent=True)
+            InquiryNotification.objects.create(inquiry=answered, channel=InquiryNotification.Channel.SMS, sent=True)
         Inquiry.objects.get_or_create(
             property=homes["saadat-abad-modern"], customer=users["customer2"],
             defaults={"message": "آیا قیمت قابل مذاکره است؟", "status": Inquiry.Status.IN_PROGRESS},

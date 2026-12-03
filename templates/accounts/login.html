@@ -9,6 +9,7 @@
     {{ form.non_field_errors }}
     <label>{{ form.username.label }}{{ form.username }}{{ form.username.errors }}</label>
     <label>{{ form.password.label }}{{ form.password }}{{ form.password.errors }}</label>
+    <label class="check-row">{{ form.remember }} {{ form.remember.label }}</label>
     <button class="button" type="submit">ورود</button>
   </form>
   <p class="muted">حساب ندارید؟ <a href="{% url 'register' %}">ثبت‌نام کنید</a></p>
